@@ -1,0 +1,9 @@
+{
+"type": "FeatureCollection",
+"name": "linee",
+"crs": { "type": "name", "properties": { "name": "urn:ogc:def:crs:OGC:1.3:CRS84" } },
+"xy_coordinate_resolution": 1e-06,
+"features": [
+{"type":"Feature","properties":{"fid":1,"tipo":"funivia","fonte":"foglio"},"geometry":{"type":"LineString","coordinates":[[8.591396,46.092992],[8.594642,46.106446]]}}
+]
+}

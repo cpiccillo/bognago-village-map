@@ -1,0 +1,485 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Bognago Village Map</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya:wght@500;700&family=Alegreya+Sans:wght@400;500;700&display=swap">
+<style>
+/* Layout: full-height map beside a field-notebook panel (panel drops below the map on phones) */
+:root {
+  --bg: #eef0ea;
+  --panel: #fafbf7;
+  --fg: #23291f;
+  --muted: #5d6558;
+  --line: #d6dbcf;
+  --accent: #2f5d3a;
+  --accent-soft: #e2ebdf;
+  --good: #3c8a4b;
+  --repair: #d08417;
+  --urgent: #bf3f2b;
+  --pending: #8b9188;
+  --st-use: #2e6e8e;
+  --st-restoring: #d08417;
+  --st-tobe: #9a4f86;
+  --st-future: #5f63bf;
+  --ring: #ffffff;
+  --shadow: 0 1px 4px rgba(20, 30, 15, .35);
+  --display: "Alegreya", Georgia, "Times New Roman", serif;
+  --body: "Alegreya Sans", "Segoe UI", system-ui, -apple-system, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #161a14; --panel: #1d221b; --fg: #e6eadf; --muted: #a3ab9c; --line: #343b30;
+    --accent: #8fc59a; --accent-soft: #263325;
+    --good: #5cb26b; --repair: #e9a13b; --urgent: #e0614b; --pending: #9aa096;
+    --st-use: #5aa6cc; --st-restoring: #e9a13b; --st-tobe: #c77bb3; --st-future: #8d91e6;
+    --ring: #f4f6f0; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #161a14; --panel: #1d221b; --fg: #e6eadf; --muted: #a3ab9c; --line: #343b30;
+  --accent: #8fc59a; --accent-soft: #263325;
+  --good: #5cb26b; --repair: #e9a13b; --urgent: #e0614b; --pending: #9aa096;
+  --st-use: #5aa6cc; --st-restoring: #e9a13b; --st-tobe: #c77bb3; --st-future: #8d91e6;
+  --ring: #f4f6f0; color-scheme: dark;
+}
+
+html, body { height: 100%; margin: 0; }
+body { background: var(--bg); color: var(--fg); font: 16px/1.45 var(--body); }
+
+.app { display: grid; grid-template-columns: 360px 1fr; height: 100%; }
+#map { height: 100%; min-height: 0; background: var(--bg); }
+
+.panel {
+  background: var(--panel); border-right: 1px solid var(--line);
+  overflow-y: auto; min-width: 0;
+  padding-block: 20px 28px;
+  padding-left: max(18px, env(safe-area-inset-left, 0px));
+  padding-right: 18px;
+  display: flex; flex-direction: column; gap: 18px;
+}
+
+.eyebrow { font-size: 12px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); margin: 0; }
+h1 { font-family: var(--display); font-weight: 700; font-size: 30px; line-height: 1.1; margin: 2px 0 0; text-wrap: balance; }
+.meta { color: var(--muted); font-size: 14px; margin: 6px 0 0; font-variant-numeric: tabular-nums; }
+
+.draft {
+  background: var(--accent-soft); border-radius: 8px; padding: 10px 12px;
+  font-size: 14px; color: var(--fg);
+}
+.draft strong { color: var(--accent); }
+
+.controls { display: flex; flex-direction: column; gap: 10px; }
+.label { font-size: 12px; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin: 0 0 6px; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; padding: 3px; gap: 3px; }
+.seg button {
+  font: 500 14px var(--body); color: var(--muted); background: none; border: 0;
+  padding: 5px 14px; border-radius: 999px; cursor: pointer;
+}
+.seg button[aria-pressed="true"] { background: var(--accent); color: var(--panel); }
+.seg button:focus-visible, .item:focus-visible, .linkbtn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.legend { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 12px; font-size: 14px; }
+.legend .row { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.shapes { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 14px; color: var(--muted); margin-top: 8px; }
+.shapes span { display: inline-flex; align-items: center; gap: 6px; }
+
+.sw { width: 12px; height: 12px; flex: none; background: var(--c, var(--pending)); border-radius: 3px; box-sizing: border-box; }
+.sw.area { border-radius: 50%; }
+.sw.infra { transform: rotate(45deg) scale(.85); border-radius: 2px; }
+.sw.hollow { background: none; border: 1.5px solid var(--muted); }
+.sw.restricted { outline: 1.5px dashed var(--muted); outline-offset: 1px; }
+.sw.unknown { background: none; border: 1.5px dashed var(--pending); }
+.ln { display: inline-block; width: 18px; height: 0; border-top: 2px dashed var(--muted); }
+
+.group h2 { font-family: var(--display); font-weight: 500; font-size: 20px; margin: 0 0 6px; display: flex; justify-content: space-between; align-items: baseline; }
+.group h2 small { font-family: var(--body); font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.item {
+  display: grid; grid-template-columns: 14px 1fr; align-items: center; gap: 10px;
+  padding: 7px 8px; margin: 0 -8px; border-radius: 6px; cursor: pointer;
+  background: none; border: 0; width: calc(100% + 16px); text-align: left; color: var(--fg); font: inherit;
+}
+.item:hover, .item.active { background: var(--accent-soft); }
+.item .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.item .sub { display: block; font-size: 13px; color: var(--muted); }
+
+.foot { font-size: 13px; color: var(--muted); margin-top: auto; }
+
+/* Markers: square = building, diamond = infrastructure, round = area */
+.mk-wrap { background: none; border: 0; }
+.mk {
+  display: block; width: 16px; height: 16px; box-sizing: border-box;
+  background: var(--c); border: 2px solid var(--ring); box-shadow: var(--shadow);
+  border-radius: 3px; transition: transform .15s ease;
+}
+.mk.area { border-radius: 50%; }
+.mk.infra { transform: rotate(45deg) scale(.9); border-radius: 2px; }
+.mk.internal { border-style: dashed; }
+.mk.sel { transform: scale(1.45); }
+.mk.infra.sel { transform: rotate(45deg) scale(1.3); }
+
+/* Leaflet theming */
+.leaflet-container { font: 15px/1.45 var(--body); }
+.leaflet-popup-content-wrapper, .leaflet-popup-tip { background: var(--panel); color: var(--fg); box-shadow: 0 4px 18px rgba(0,0,0,.28); }
+.leaflet-popup-content { margin: 14px 16px; width: min(320px, 70vw) !important; max-height: 50vh; overflow-y: auto; }
+.leaflet-container a.leaflet-popup-close-button { color: var(--muted); }
+.leaflet-tooltip { font: 500 13px var(--body); }
+.leaflet-container .leaflet-control-attribution { font-size: 11px; line-height: 1.35; max-width: calc(100vw - 490px); }
+
+.pop h3 { font-family: var(--display); font-weight: 700; font-size: 21px; line-height: 1.15; margin: 0 0 6px; padding-right: 14px; }
+.pills { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.pill { font-size: 12px; font-weight: 500; padding: 2px 9px; border-radius: 999px; color: #fff; background: var(--c); }
+.pill.quiet { background: none; color: var(--muted); border: 1px solid var(--line); }
+.pop .fn { margin: 0 0 8px; font-weight: 500; }
+.pop p { margin: 0 0 8px; }
+.pop h4 { font-size: 12px; letter-spacing: .1em; text-transform: uppercase; color: var(--accent); margin: 12px 0 4px; }
+.pop .access { font-size: 13px; color: var(--muted); margin: 10px 0 0; }
+.pop .src { font-size: 12px; color: var(--muted); font-style: italic; margin: 2px 0 0; }
+.linkbtn { font: inherit; color: var(--accent); background: none; border: 0; padding: 0; text-decoration: underline; cursor: pointer; text-align: left; }
+
+@media (max-width: 720px) {
+  .app { grid-template-columns: 1fr; grid-template-rows: 58% 42%; }
+  #map { order: 1; }
+  .panel {
+    order: 2; border-right: 0; border-top: 1px solid var(--line);
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-bottom: calc(24px + env(safe-area-inset-bottom, 0px));
+  }
+  h1 { font-size: 26px; }
+  .leaflet-container .leaflet-control-attribution { max-width: calc(100vw - 130px); }
+}
+@media (prefers-reduced-motion: reduce) { .mk { transition: none; } }
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="panel" aria-label="Map key and list of places">
+    <header>
+      <p class="eyebrow">Valle Cannobina · 850 m</p>
+      <h1>Alpe Bognago</h1>
+      <p class="meta" id="meta"></p>
+    </header>
+
+    <div class="draft"><strong>Third draft for review.</strong> Buildings and areas now have outlines; the other elements are markers at approximate positions. The satellite photo is shifted by about 5 to 10 m here, so the outlines do not sit exactly on its roofs. Texts appear exactly as written in the sheet.</div>
+
+    <div class="controls">
+      <div>
+        <p class="label">Colour by</p>
+        <div class="seg" role="group" aria-label="Colour by">
+          <button type="button" id="by-condition" aria-pressed="true">Condition</button>
+          <button type="button" id="by-status" aria-pressed="false">Status</button>
+        </div>
+      </div>
+      <div class="legend" id="legend"></div>
+      <div class="shapes" aria-label="Map symbols">
+        <span><i class="sw hollow"></i>Building</span>
+        <span><i class="sw hollow infra"></i>Infrastructure</span>
+        <span><i class="sw hollow area"></i>Area</span>
+        <span><i class="sw hollow" style="border-style:dashed"></i>Residents &amp; volunteers only</span>
+        <span><i class="ln"></i>Cable car</span>
+      </div>
+    </div>
+
+    <div id="groups"></div>
+
+    <p class="foot">Data: Bognago village sheet, 1 December 2026. Building outlines partly from the Regione Piemonte topographic database (BDTRE, CC BY 4.0), adjusted; other outlines drawn on aerial photos. Map: Carlo Piccillo, volunteer GIS.</p>
+  </aside>
+  <div id="map" role="region" aria-label="Map of Alpe Bognago"></div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
+<script>
+// Elements from the "Village elements" sheet, joined by ID to the outlines drawn in QGIS.
+// parts: polygon rings as [lat, lng] pairs; null means the element is shown as a marker only.
+const DATA = [{"id":1,"name":"The Main Guesthouse","type":"Building","fn":"Houses the majority of our guests in the summer.","desc":"Truly the central building of Bognago where guests, volunteers, residents, and any other visitors meet and spend time together. This building includes seven unique guestrooms, shared bathrooms, the kitchen, indoor and outdoor dining areas, the kiosk, and our games room; The Octagon, a space open to all.","status":"In use","condition":"Needs repair","project":"Ongoing projects include: Indoor creative projects (wall murals). Outdoor renovations - pressure cleaning, replastering, and repainting of outdoor house facades, steps and terraces. Recementing of the paths and courtyards around the house.","needed":"The entire roof needs to be replaced! There are two locations on the roof where there are serious leaks - when it rains water drips down from the roof, and in other areas drips down the walls. The main issues are in the roof of the octagon (the games room). There are rotten parts of the wooden roof structure clearly visible from outside. It's clear the entire roof, tiles and all, will have to be replaced asap. The boiler for hot water also needs to be fixed.","access":"Guests & Volunteers","link":"","restricted":false,"outlying":false,"lat":46.1060177,"lng":8.5941644,"parts":[[[46.105969,8.594021],[46.105973,8.594014],[46.105977,8.594013],[46.105983,8.594012],[46.106009,8.594008],[46.106036,8.594048],[46.10604,8.594091],[46.106067,8.594158],[46.1061,8.594252],[46.106079,8.594268],[46.106046,8.594295],[46.106003,8.594179],[46.105989,8.594148],[46.105987,8.594142],[46.105957,8.594112],[46.105952,8.594053]]],"src":"bdtre"},{"id":2,"name":"The Kocher House","type":"Building","fn":"Kocher family home.","desc":"This is the family home of the Kocher family. In the bottom of the building is the workshop of Bognago, in the top is private residence.","status":"In use","condition":"Needs repair","project":"Ongoing projects include: Outdoor renovations - pressure cleaning, replastering, and repainting of outdoor house facades, steps and terraces. Recementing of the paths and courtyards around the house.","needed":"Also a small leak in the roof.","access":"Private","link":"","restricted":true,"outlying":false,"lat":46.1062692,"lng":8.5941619,"parts":[[[46.106262,8.594129],[46.106255,8.594119],[46.106217,8.594178],[46.106222,8.594186],[46.10627,8.59425],[46.106307,8.594193]]],"src":"bdtre"},{"id":3,"name":"Kocher Wood storage","type":"Infrastructure","fn":"Firewood storage.","desc":"Used as the main storage of firewood for the winter.","status":"In use","condition":"Needs repair","project":"","needed":"The entire roof needs to be replaced! All the tiles are broken and the wood rotten so plenty of water leaks through when it rains.","access":"Volunteers","link":"","restricted":false,"outlying":false,"lat":46.1061578,"lng":8.5941279,"parts":[[[46.106176,8.594167],[46.106173,8.594172],[46.106159,8.594149],[46.106157,8.594145],[46.106142,8.594121],[46.106151,8.59411],[46.106153,8.594107],[46.106158,8.5941],[46.106172,8.594082],[46.106187,8.59406],[46.106191,8.594066],[46.106198,8.594078],[46.106217,8.594111],[46.106182,8.59416],[46.106178,8.594165]]],"src":"bdtre"},{"id":4,"name":"The Greenhouse","type":"Building","fn":"Used to sow seeds and grow plants indoors.","desc":"Used to sow vegetable and flower seeds before moving them into the garden and to grow plants indoors.","status":"In use","condition":"Needs repair","project":"","needed":"The entire building is suffering from insane water damage. All the glass of the roof of the greenhouse is cracked and broken which means that a huge amount of water floods the entire structure every time it rains. The floor of the greenhouse is therefore getting destroyed. In the bottom floor the ceiling (the upper floor) is crumbling and peeling away every day. All the glass has to be replaced and any other leaks repaired.","access":"Volunteers","link":"","restricted":false,"outlying":false,"lat":46.106313,"lng":8.5940475,"parts":[[[46.106314,8.593971],[46.106278,8.594041],[46.106311,8.594082],[46.106349,8.594017]]],"src":"bdtre"},{"id":5,"name":"The Barn","type":"Building","fn":"Used to store hay.","desc":"Used to store hay which we make ourselves in the summer. Hay is used for chicken bedding and for mulching in the garden.","status":"In use","condition":"Needs repair","project":"","needed":"The roof also has some minor leaks and is not completely stable.","access":"Volunteers","link":"","restricted":true,"outlying":false,"lat":46.1061478,"lng":8.5939673,"parts":[[[46.106148,8.593872],[46.106122,8.593899],[46.106129,8.593916],[46.10613,8.593918],[46.10613,8.593919],[46.106131,8.593921],[46.106133,8.593927],[46.106139,8.593941],[46.106145,8.593956],[46.106149,8.593951],[46.106195,8.593903],[46.106183,8.593878],[46.106178,8.593884],[46.106166,8.593859],[46.106164,8.593855]],[[46.106163,8.593968],[46.106176,8.593989],[46.106188,8.594009],[46.106189,8.59401],[46.10619,8.594011],[46.106193,8.594017],[46.106227,8.593975],[46.1062,8.593923]]],"src":"bdtre"},{"id":6,"name":"Garden: 1st Terrace","type":"Area","fn":"","desc":"","status":"In use","condition":"Good","project":"","needed":"","access":"Guests & Volunteers","link":"","restricted":false,"outlying":false,"lat":46.1062573,"lng":8.5937937,"parts":[[[46.106241,8.593571],[46.106382,8.593871],[46.106304,8.593948],[46.106162,8.593647]]],"src":"drawn"},{"id":7,"name":"Garden: 2nd Terrace","type":"Area","fn":"","desc":"","status":"In use","condition":"Good","project":"","needed":"","access":"Guests & Volunteers","link":"","restricted":false,"outlying":false,"lat":46.1063295,"lng":8.5936706,"parts":[[[46.106382,8.593871],[46.106241,8.593571],[46.106309,8.593504],[46.106448,8.593807]]],"src":"drawn"},{"id":8,"name":"Garden: 3rd Terrace","type":"Area","fn":"","desc":"","status":"In use","condition":"Good","project":"","needed":"","access":"Guests & Volunteers","link":"","restricted":false,"outlying":false,"lat":46.1063404,"lng":8.593519,"parts":[[[46.106448,8.593807],[46.106309,8.593504],[46.106378,8.593437],[46.106517,8.59374]]],"src":"drawn"},{"id":9,"name":"Garden expansion","type":"Area","fn":"","desc":"","status":"Being restored","condition":"Good","project":"","needed":"","access":"Guests & Volunteers","link":"","restricted":false,"outlying":false,"lat":46.1064324,"lng":8.5934559,"parts":[[[46.106517,8.59374],[46.106378,8.593437],[46.106442,8.593375],[46.106583,8.593675]]],"src":"drawn"},{"id":10,"name":"Generator","type":"Infrastructure","fn":"","desc":"","status":"In use","condition":"Needs repair","project":"","needed":"The generator eventually needs to be replaced, it's quite old. Also this roof has quite some leaks.","access":"Volunteers","link":"","restricted":true,"outlying":false,"lat":46.106231,"lng":8.593302,"parts":null,"src":"sheet"},{"id":11,"name":"The Volunteer House","type":"Building","fn":"A shared house where the volunteers live.","desc":"A shared house where the volunteers live during their time here.","status":"In use","condition":"Needs repair","project":"","needed":"","access":"Volunteers","link":"","restricted":true,"outlying":false,"lat":46.1065243,"lng":8.5941234,"parts":[[[46.106493,8.594182],[46.106554,8.594135],[46.106559,8.59415],[46.106548,8.594158],[46.106552,8.594169],[46.106522,8.594184],[46.106554,8.594291],[46.106604,8.594264],[46.10659,8.594212],[46.106609,8.594202],[46.106622,8.594194],[46.10661,8.594149],[46.10661,8.594148],[46.1066,8.594153],[46.106596,8.594156],[46.106594,8.594149],[46.106593,8.594147],[46.106592,8.594147],[46.106569,8.59416],[46.106558,8.594132],[46.106543,8.594093],[46.10653,8.594062],[46.106466,8.594112]]],"src":"bdtre"},{"id":12,"name":"Solar Panels","type":"Infrastructure","fn":"The electricity source of Bognago.","desc":"Bognago generates all its own electricity with solar power!","status":"In use","condition":"Needs repair","project":"","needed":"The batteries are extremely old and are several years past the date that they should be changed. The entire battery has to be replaced. We would also like to introduce new solar panels into the energy circuit of Bognago; newer technology that can generate a lot more electricity than the ones that we currently have!","access":"Volunteers","link":"","restricted":true,"outlying":false,"lat":46.106583,"lng":8.594229,"parts":null,"src":"sheet"},{"id":13,"name":"Wood Workshop","type":"Building","fn":"Workspace and material storage.","desc":"An outdoor workspace for carpentry and general DIY projects.","status":"In use","condition":"Needs repair","project":"","needed":"","access":"Volunteers","link":"","restricted":true,"outlying":false,"lat":46.1064192,"lng":8.5944126,"parts":[[[46.106415,8.59438],[46.106376,8.594399],[46.106399,8.59449],[46.106437,8.594471]]],"src":"drawn"},{"id":14,"name":"Cable Car Station","type":"Infrastructure","fn":"The cable car of Bognago.","desc":"The cable car is the lifeline of Bognago - this is how we are able to transport food, materials, and anything else we might need to Bognago without having to carry it on our own backs.","status":"In use","condition":"Good","project":"","needed":"Every year the cable car needs maintenance work.","access":"Volunteers","link":"","restricted":false,"outlying":false,"lat":46.106446,"lng":8.594642,"parts":null,"src":"sheet"},{"id":15,"name":"Storage Shed","type":"Building","fn":"Material storage shed.","desc":"A storage shed for building materials, future DIY projects and various materials.","status":"In use","condition":"Good","project":"","needed":"","access":"Volunteers","link":"","restricted":true,"outlying":false,"lat":46.1065341,"lng":8.594857,"parts":[[[46.106485,8.594796],[46.106463,8.594807],[46.106474,8.594852],[46.106446,8.594866],[46.106457,8.594912],[46.106507,8.594886]]],"src":"drawn"},{"id":16,"name":"The White House (Casa Bianca)","type":"Building","fn":"Our second guesthouse.","desc":"Our second guesthouse; preferred for long term rentals as it's a little more private than the main guesthouse. Also the only place where guests can stay during the colder months thanks to the log burners in each room.","status":"In use","condition":"Good","project":"","needed":"","access":"Guests & Volunteers","link":"","restricted":false,"outlying":false,"lat":46.1066148,"lng":8.5951286,"parts":[[[46.106601,8.595094],[46.10659,8.595098],[46.106586,8.595079],[46.106577,8.595082],[46.106575,8.595067],[46.106556,8.595074],[46.106579,8.595194],[46.106617,8.59518]]],"src":"bdtre"},{"id":17,"name":"The Bear House","type":"Building","fn":"A small, rustic cottage.","desc":"A small, charming, rustic cottage, sometimes used to house long term volunteers in the summer, or guests.","status":"In use","condition":"Needs repair","project":"","needed":"","access":"Guests & Volunteers","link":"","restricted":false,"outlying":false,"lat":46.1065023,"lng":8.5953543,"parts":[[[46.106496,8.59538],[46.10646,8.595393],[46.106448,8.595328],[46.106487,8.595312]]],"src":"bdtre"},{"id":18,"name":"The Battista House","type":"Building","fn":"A residential space usually for long term volunteers, but sometimes also guests. Also the laundry house.","desc":"A building consisting of three separate bedrooms and a shared bathroom. Houses long term volunteers in the summer, sometimes also used for guests if we are hosting large groups. The laundry is located in the bottom of the building.","status":"In use","condition":"Needs repair","project":"","needed":"There is an ongoing welding project of trying to fix the big wood stove which would provide a form of central heating for the entire house. This would be amazing because we would be able to have more space for both volunteers and guests in the colder months. We also have a project of building a manually powered washing machine with an old unicycle for the days when we don't have enough sunlight to do laundry.","access":"Volunteers","link":"","restricted":true,"outlying":false,"lat":46.1064338,"lng":8.5950157,"parts":[[[46.106381,8.594985],[46.106409,8.595069],[46.106441,8.595047],[46.106413,8.594963]]],"src":"bdtre"},{"id":19,"name":"The football/badminton field","type":"Area","fn":"A small football field.","desc":"Used to play all kinds of games; football, badminton, sock wrestling etc.","status":"In use","condition":"Good","project":"","needed":"","access":"Guests & Volunteers","link":"","restricted":false,"outlying":false,"lat":46.1063116,"lng":8.5948993,"parts":null,"src":"sheet"},{"id":20,"name":"Apple Orchard","type":"Area","fn":"The apple orchard.","desc":"On the terraces just below the main guesthouse stands our apple orchard; trees planted almost 50 years ago by the Kocher family's grandfather.","status":"In use","condition":"Good","project":"Planting new apple trees, and other fruit trees, restoring health to the old ones.","needed":"Experts on fruit trees!","access":"Guests & Volunteers","link":"","restricted":false,"outlying":false,"lat":46.1058959,"lng":8.5949381,"parts":[[[46.106195,8.594677],[46.10611,8.594809],[46.105901,8.59453],[46.105986,8.594398]]],"src":"drawn"},{"id":21,"name":"Chicken coop","type":"Building","fn":"Residence of the chickens.","desc":"An indoor coop for nightfall and cold months and a large fenced in outdoor area for them to roam during the day.","status":"In use","condition":"Needs repair","project":"The chickens already live here full time but we are constantly making improvements for them as we go. We need to fully replaster and reinsulate the chicken coop before the next winter, because currently when it rains heavily the chicken coop also suffers from leaks in the roof and very low winter temperatures. We also want to build a small pond for them in their outdoor space to be able to clean themselves and also to cool down in the increasingly overwhelmingly hot summers.","needed":"","access":"Volunteers","link":"","restricted":true,"outlying":false,"lat":46.1060279,"lng":8.594395,"parts":null,"src":"sheet"},{"id":22,"name":"Battista wood storage","type":"Infrastructure","fn":"Firewood storage.","desc":"","status":"Being restored","condition":"Needs repair","project":"The old structure was completely rotten and falling apart - it has been taken down and we are currently building a new shed, completely from scratch and repurposed materials from around Bognago.","needed":"","access":"Volunteers","link":"","restricted":true,"outlying":false,"lat":46.106439,"lng":8.595107,"parts":null,"src":"sheet"},{"id":23,"name":"Bear house wood storage","type":"Infrastructure","fn":"Firewood storage.","desc":"A small outdoor storage shed to store firewood for nearby houses.","status":"In use","condition":"Good","project":"","needed":"","access":"Guests & Volunteers","link":"","restricted":false,"outlying":false,"lat":46.1065194,"lng":8.5954284,"parts":[[[46.106525,8.595539],[46.106515,8.595475],[46.106553,8.595462],[46.106564,8.595526]],[[46.106553,8.595462],[46.106515,8.595475],[46.106505,8.595417],[46.106544,8.595404],[46.106544,8.595405]]],"src":"bdtre"},{"id":24,"name":"The Jäger House","type":"Building","fn":"Living space.","desc":"","status":"To be restored","condition":"Urgent","project":"","needed":"Complete renovation and restoration of the entire building.","access":"Volunteers","link":"","restricted":true,"outlying":false,"lat":46.1066767,"lng":8.5957668,"parts":[[[46.106723,8.595799],[46.106737,8.595793],[46.106744,8.59579],[46.106744,8.595788],[46.10672,8.595672],[46.106705,8.595678],[46.106683,8.595686],[46.106703,8.595786],[46.106711,8.595783],[46.106719,8.595779]]],"src":"bdtre"},{"id":25,"name":"The \"Hinterdorf\" or \"Backvillage\"","type":"Area","fn":"Once upon a time living space.","desc":"The charming back village of Bognago; an agglomeration of old, tiny, rustic and historical houses that were lived in during the beginning of Bognago in the late 70s and early 80s. Nowadays, a little cluster of ruins being reclaimed by nature one year at a time.","status":"Future project","condition":"Urgent","project":"Complete restoration of every individual structure. To be used in the future for solo artist retreats.","needed":"All building materials and professionals in areas of restoration.","access":"Guests & Volunteers","link":"","restricted":false,"outlying":false,"lat":46.1066917,"lng":8.5961571,"parts":[[[46.106801,8.595782],[46.1066,8.595878],[46.106687,8.596255],[46.106888,8.596159]]],"src":"drawn"},{"id":26,"name":"The Spring","type":"Infrastructure","fn":"Our source of water.","desc":"Deep in the forest, at the foot of the mountain, you can find our very own spring of life. A tiny crack in the mountain that we use to transport fresh and clean water all the way directly to Bognago with an elaborate system of water pipes.","status":"In use","condition":"Good","project":"","needed":"","access":"Volunteers","link":"","restricted":true,"outlying":true,"lat":46.108539,"lng":8.591367,"parts":null,"src":"sheet"},{"id":27,"name":"The Cuckoo's House","type":"Building","fn":"Sleeping space.","desc":"In the backvillage, amongst all the ruins, this is the only structure still standing in good condition. A very adorable and cosy little cottage. No big structural damage present. Needs to be renovated (painted, decorated) to make it nice, liveable and clean.","status":"Future project","condition":"Good","project":"","needed":"","access":"","link":"","restricted":false,"outlying":false,"lat":46.1068096,"lng":8.5972232,"parts":null,"src":"sheet"},{"id":28,"name":"Valley Cable Car Station","type":"Infrastructure","fn":"The valley cable car station.","desc":"The end of the cable car line, close to Orasso, on the side of the road, where groceries, material and luggage get loaded before driving it up to Bognago. The roof covering the mechanism has to be replaced, there is a massive gaping hole.","status":"Future project","condition":"Needs repair","project":"","needed":"","access":"","link":"","restricted":false,"outlying":true,"lat":46.092992,"lng":8.591396,"parts":null,"src":"sheet"}];
+// Outlines from the regional database that have no element in the sheet yet.
+const UNKNOWN = [{"label":"Small structure near Kocher Wood storage","parts":[[[46.106196,8.594176],[46.106188,8.594185],[46.106195,8.594203],[46.106204,8.594193]]],"m2":1.9,"near_m":6.3},{"label":"Structure near the Jäger House","parts":[[[46.106748,8.595887],[46.106761,8.595945],[46.106797,8.595928],[46.106784,8.595871]],[[46.106748,8.595887],[46.106784,8.595871],[46.10678,8.595856],[46.106792,8.59585],[46.106783,8.595809],[46.106735,8.595831]]],"m2":43.3,"near_m":13.3}];
+// Cable car, straight line between the village station and the valley station.
+const CABLE = [[46.092992,8.591396],[46.106446,8.594642]];
+
+const CONDITIONS = [
+  { key: "Good", token: "--good" },
+  { key: "Needs repair", token: "--repair" },
+  { key: "Urgent", token: "--urgent" },
+  { key: "", label: "Not yet assessed", token: "--pending" }
+];
+const STATUSES = [
+  { key: "In use", token: "--st-use" },
+  { key: "Being restored", token: "--st-restoring" },
+  { key: "To be restored", token: "--st-tobe" },
+  { key: "Future project", token: "--st-future" }
+];
+const TYPE_CLASS = { Building: "building", Infrastructure: "infra", Area: "area" };
+const GROUPS = [
+  { type: "Building", title: "Buildings" },
+  { type: "Infrastructure", title: "Infrastructure" },
+  { type: "Area", title: "Areas" }
+];
+const SOURCES = {
+  bdtre: "Outline: regional topographic database, adjusted",
+  drawn: "Outline: drawn on aerial photos",
+  mixed: "Outline: regional topographic database and aerial photos",
+  sheet: "Approximate position from the sheet"
+};
+const FAR_ZOOM = 16;            // below this zoom, outlined elements also get a marker
+const POPUP_OPTS = { maxWidth: 340, autoPanPadding: [24, 24] };
+const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
+
+let colorBy = "condition";
+let selectedId = null;
+
+const byId = new Map(DATA.map(d => [d.id, d]));
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const tokenFor = (list, value) => (list.find(x => x.key === value) || list[list.length - 1]).token;
+const tokenOf = d => colorBy === "condition" ? tokenFor(CONDITIONS, d.condition) : tokenFor(STATUSES, d.status);
+const colorVar = d => `var(${tokenOf(d)})`;
+const cssVar = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+const conditionLabel = d => d.condition || "Condition not yet assessed";
+
+// Map and base layers
+const map = L.map("map", { maxZoom: 21, zoomSnap: 0.5 });
+const satellite = L.tileLayer(
+  "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+  { maxNativeZoom: 19, maxZoom: 21, attribution: "Imagery &copy; Esri, Maxar, Earthstar Geographics" }
+);
+const streets = L.tileLayer(
+  "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+  { maxNativeZoom: 19, maxZoom: 21, attribution: "&copy; OpenStreetMap contributors" }
+);
+satellite.addTo(map);
+L.control.layers({ "Satellite": satellite, "Map": streets }, null, { position: "topright" }).addTo(map);
+L.control.scale({ imperial: false }).addTo(map);
+map.attributionControl.addAttribution("&copy; Regione Piemonte BDTRE (CC BY 4.0)");
+
+function popupFor(d) {
+  let html = `<div class="pop"><h3>${esc(d.name)}</h3><div class="pills">`;
+  if (d.status) html += `<span class="pill" style="--c:var(${tokenFor(STATUSES, d.status)})">${esc(d.status)}</span>`;
+  html += d.condition
+    ? `<span class="pill" style="--c:var(${tokenFor(CONDITIONS, d.condition)})">${esc(d.condition)}</span>`
+    : `<span class="pill quiet">Condition not yet assessed</span>`;
+  if (d.restricted) html += `<span class="pill quiet">Residents &amp; volunteers only</span>`;
+  html += `</div>`;
+  if (d.fn) html += `<p class="fn">${esc(d.fn)}</p>`;
+  if (d.desc && d.desc !== d.fn) html += `<p>${esc(d.desc)}</p>`;
+  if (d.project) html += `<h4>Projects</h4><p>${esc(d.project)}</p>`;
+  if (d.needed) html += `<h4>What's needed</h4><p>${esc(d.needed)}</p>`;
+  if (!d.fn && !d.desc && !d.project && !d.needed) html += `<p class="access">No description yet.</p>`;
+  if (d.link && /^https?:\/\//i.test(d.link)) html += `<p><a href="${esc(d.link)}" target="_blank" rel="noopener">More information</a></p>`;
+  html += `<p class="access">${esc(d.type)}${d.access ? ` · Used by: ${esc(d.access)}` : ""}</p>`;
+  html += `<p class="src">${esc(SOURCES[d.src] || "")}</p></div>`;
+  return html;
+}
+
+// Outlines: areas first so that buildings stay on top and clickable
+function shapeStyle(d) {
+  const color = cssVar(tokenOf(d));
+  const sel = d.id === selectedId;
+  if (d.type === "Area") {
+    return { color, weight: sel ? 3.5 : 2, opacity: 1, dashArray: d.restricted ? "6 5" : null,
+             fillColor: color, fillOpacity: sel ? 0.42 : 0.22 };
+  }
+  return { color: cssVar("--ring"), weight: sel ? 3.5 : 1.5, opacity: 1, dashArray: d.restricted ? "4 3" : null,
+           fillColor: color, fillOpacity: sel ? 0.9 : 0.65 };
+}
+// White halo under the area borders, so that green areas stay visible on the forest of the satellite photo
+function casingStyle(d) {
+  return { color: "#ffffff", weight: d.id === selectedId ? 7 : 5, opacity: 0.85, fill: false };
+}
+const shapes = new Map();
+const casings = new Map();
+[...DATA.filter(d => d.type === "Area"), ...DATA.filter(d => d.type !== "Area")].forEach(d => {
+  if (!d.parts) return;
+  if (d.type === "Area") {
+    casings.set(d.id, L.polygon(d.parts.map(ring => [ring]), { ...casingStyle(d), interactive: false }).addTo(map));
+  }
+  const shape = L.polygon(d.parts.map(ring => [ring]), shapeStyle(d))
+    .bindPopup(popupFor(d), POPUP_OPTS)
+    .bindTooltip(d.name, { sticky: true, direction: "top", offset: [0, -6] })
+    .addTo(map);
+  shape.on("popupopen", () => select(d.id, false));
+  shape.on("popupclose", () => { if (selectedId === d.id) select(null, false); });
+  shapes.set(d.id, shape);
+});
+
+function unknownStyle() {
+  const c = cssVar("--pending");
+  return { color: c, weight: 1.5, opacity: 1, dashArray: "3 3", fillColor: c, fillOpacity: 0.35 };
+}
+const unknownShapes = UNKNOWN.map(u => L.polygon(u.parts.map(ring => [ring]), unknownStyle())
+  .bindPopup(`<div class="pop"><h3>${esc(u.label)}</h3><div class="pills"><span class="pill quiet">Not in the sheet yet</span></div>` +
+    `<p>This outline is in the regional topographic database, but the sheet has no element for it yet. What is it?</p></div>`, POPUP_OPTS)
+  .bindTooltip("Not in the sheet yet", { sticky: true, direction: "top", offset: [0, -6] })
+  .addTo(map));
+
+// Cable car line: dark casing under a dashed white line, readable on both base maps
+L.polyline(CABLE, { color: "#1d221b", weight: 6, opacity: 0.45, interactive: false }).addTo(map);
+const cableLine = L.polyline(CABLE, { color: "#ffffff", weight: 2.5, opacity: 0.95, dashArray: "10 7" })
+  .bindTooltip("Cable car", { sticky: true, direction: "top", offset: [0, -6] })
+  .addTo(map);
+(function bindCablePopup() {
+  const ends = [14, 28].map(id => byId.get(id)).filter(Boolean);
+  const km = (L.CRS.EPSG3857.distance(L.latLng(CABLE[0]), L.latLng(CABLE[CABLE.length - 1])) / 1000).toFixed(1);
+  let html = `<div class="pop"><h3>Cable car</h3><div class="pills"><span class="pill quiet">Line</span></div>` +
+    `<p>About ${km} km between the village station and the valley station near Orasso, shown as a straight line.</p>`;
+  if (ends.length) html += `<p>` + ends.map(d => `<button type="button" class="linkbtn" data-go="${d.id}">${esc(d.name)}</button>`).join("<br>") + `</p>`;
+  cableLine.bindPopup(html + `</div>`, POPUP_OPTS);
+  cableLine.on("popupopen", e => {
+    e.popup.getElement().querySelectorAll("[data-go]").forEach(b =>
+      b.addEventListener("click", () => select(Number(b.dataset.go), true)));
+  });
+})();
+
+// Markers: elements without an outline always; outlined elements only when zoomed out
+function iconFor(d) {
+  const cls = ["mk", TYPE_CLASS[d.type] || "building"];
+  if (d.restricted) cls.push("internal");
+  if (d.id === selectedId) cls.push("sel");
+  return L.divIcon({
+    className: "mk-wrap",
+    html: `<span class="${cls.join(" ")}" style="--c:${colorVar(d)}"></span>`,
+    iconSize: [16, 16], iconAnchor: [8, 8], popupAnchor: [0, -8]
+  });
+}
+const markers = new Map();
+DATA.forEach(d => {
+  const pos = d.parts ? shapes.get(d.id).getBounds().getCenter() : L.latLng(d.lat, d.lng);
+  const m = L.marker(pos, { icon: iconFor(d), title: d.name, keyboard: true })
+    .bindTooltip(d.name, { direction: "top", offset: [0, -10] });
+  if (d.parts) {
+    m.on("click", () => select(d.id, true));
+  } else {
+    m.bindPopup(popupFor(d), POPUP_OPTS);
+    m.on("popupopen", () => select(d.id, false));
+    m.on("popupclose", () => { if (selectedId === d.id) select(null, false); });
+  }
+  markers.set(d.id, m);
+});
+
+// First view: the village, without the spring and the valley station
+const core = L.latLngBounds([]);
+DATA.filter(d => !d.outlying).forEach(d => {
+  if (d.parts) core.extend(shapes.get(d.id).getBounds()); else core.extend([d.lat, d.lng]);
+});
+map.fitBounds(core, { padding: innerWidth <= 720 ? [16, 16] : [40, 40] });
+
+function renderShapes() {
+  casings.forEach((casing, id) => casing.setStyle(casingStyle(byId.get(id))));
+  shapes.forEach((shape, id) => shape.setStyle(shapeStyle(byId.get(id))));
+  unknownShapes.forEach(shape => shape.setStyle(unknownStyle()));
+  const sel = byId.get(selectedId);
+  if (sel && sel.type !== "Area" && shapes.has(sel.id)) shapes.get(sel.id).bringToFront();
+}
+
+function renderMarkers() {
+  const far = map.getZoom() < FAR_ZOOM;
+  DATA.forEach(d => {
+    const m = markers.get(d.id);
+    m.setIcon(iconFor(d));
+    const show = !d.parts || far;
+    if (show && !map.hasLayer(m)) m.addTo(map);
+    else if (!show && map.hasLayer(m)) map.removeLayer(m);
+  });
+}
+
+function renderLegend() {
+  const list = colorBy === "condition" ? CONDITIONS : STATUSES;
+  const field = colorBy === "condition" ? "condition" : "status";
+  document.getElementById("legend").innerHTML = list.map(x => {
+    const count = DATA.filter(d => (d[field] || "") === x.key).length;
+    if (!count && x.key === "") return "";
+    return `<div class="row"><i class="sw" style="--c:var(${x.token})"></i><span>${esc(x.label || x.key)} <span style="color:var(--muted)">(${count})</span></span></div>`;
+  }).join("");
+}
+
+function renderList() {
+  const groups = document.getElementById("groups");
+  let html = GROUPS.map(g => {
+    const items = DATA.filter(d => d.type === g.type);
+    if (!items.length) return "";
+    return `<section class="group"><h2>${g.title}<small>${items.length}</small></h2><ul class="list">` +
+      items.map(d => `<li><button type="button" class="item${d.id === selectedId ? " active" : ""}" data-id="${d.id}">
+        <i class="sw ${TYPE_CLASS[d.type] || "building"}${d.restricted ? " restricted" : ""}" style="--c:${colorVar(d)}"></i>
+        <span class="name">${esc(d.name)}<span class="sub">${esc(colorBy === "condition" ? conditionLabel(d) : d.status)}</span></span>
+      </button></li>`).join("") + `</ul></section>`;
+  }).join("");
+  if (UNKNOWN.length) {
+    html += `<section class="group"><h2>To identify<small>${UNKNOWN.length}</small></h2><ul class="list">` +
+      UNKNOWN.map((u, i) => `<li><button type="button" class="item" data-unknown="${i}">
+        <i class="sw unknown"></i>
+        <span class="name">${esc(u.label)}<span class="sub">Outline not yet in the sheet</span></span>
+      </button></li>`).join("") + `</ul></section>`;
+  }
+  groups.innerHTML = html;
+  groups.querySelectorAll("[data-id]").forEach(btn =>
+    btn.addEventListener("click", () => select(Number(btn.dataset.id), true)));
+  groups.querySelectorAll("[data-unknown]").forEach(btn =>
+    btn.addEventListener("click", () => focusUnknown(Number(btn.dataset.unknown))));
+}
+
+function renderMeta() {
+  const total = DATA.length;
+  const outlined = DATA.filter(d => d.parts).length;
+  const restricted = DATA.filter(d => d.restricted).length;
+  document.getElementById("meta").textContent =
+    `${total} elements · ${outlined} with an outline · ${restricted} for residents and volunteers only`;
+}
+
+function goTo(bounds, latlng, zoom, open) {
+  if (reduceMotion.matches) {
+    if (bounds) map.fitBounds(bounds, { maxZoom: 19, padding: [48, 48], animate: false });
+    else map.setView(latlng, zoom, { animate: false });
+    open();
+    return;
+  }
+  map.once("moveend", open);
+  if (bounds) map.flyToBounds(bounds, { maxZoom: 19, padding: [48, 48], duration: 0.6 });
+  else map.flyTo(latlng, zoom, { duration: 0.6 });
+}
+
+function select(id, fly) {
+  selectedId = id;
+  renderShapes();
+  renderMarkers();
+  document.querySelectorAll(".item[data-id]").forEach(b => b.classList.toggle("active", Number(b.dataset.id) === id));
+  if (id == null || !fly) return;
+  const d = byId.get(id);
+  const shape = shapes.get(id);
+  if (shape) {
+    goTo(shape.getBounds(), null, null, () => shape.openPopup(shape.getBounds().getCenter()));
+  } else {
+    const zoom = Math.max(map.getZoom(), d.outlying ? 17 : 19);
+    goTo(null, [d.lat, d.lng], zoom, () => markers.get(id).openPopup());
+  }
+}
+
+function focusUnknown(i) {
+  select(null, false);
+  const shape = unknownShapes[i];
+  goTo(shape.getBounds(), null, null, () => shape.openPopup(shape.getBounds().getCenter()));
+}
+
+function setColorBy(mode) {
+  colorBy = mode;
+  document.getElementById("by-condition").setAttribute("aria-pressed", String(mode === "condition"));
+  document.getElementById("by-status").setAttribute("aria-pressed", String(mode === "status"));
+  renderAll();
+}
+
+function renderAll() { renderShapes(); renderMarkers(); renderLegend(); renderList(); renderMeta(); }
+
+document.getElementById("by-condition").addEventListener("click", () => setColorBy("condition"));
+document.getElementById("by-status").addEventListener("click", () => setColorBy("status"));
+map.on("zoomend", renderMarkers);
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", renderAll);
+
+renderAll();
+</script>
+</body>
+</html>

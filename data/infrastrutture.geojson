@@ -1,0 +1,14 @@
+{
+"type": "FeatureCollection",
+"name": "infrastrutture",
+"crs": { "type": "name", "properties": { "name": "urn:ogc:def:crs:OGC:1.3:CRS84" } },
+"xy_coordinate_resolution": 1e-06,
+"features": [
+{"type":"Feature","properties":{"fid":1,"id":10,"fonte":"foglio"},"geometry":{"type":"Point","coordinates":[8.593302,46.106231]}},
+{"type":"Feature","properties":{"fid":2,"id":12,"fonte":"foglio"},"geometry":{"type":"Point","coordinates":[8.594229,46.106583]}},
+{"type":"Feature","properties":{"fid":3,"id":14,"fonte":"foglio"},"geometry":{"type":"Point","coordinates":[8.594642,46.106446]}},
+{"type":"Feature","properties":{"fid":4,"id":22,"fonte":"foglio"},"geometry":{"type":"Point","coordinates":[8.595107,46.106439]}},
+{"type":"Feature","properties":{"fid":5,"id":26,"fonte":"foglio"},"geometry":{"type":"Point","coordinates":[8.591367,46.108539]}},
+{"type":"Feature","properties":{"fid":6,"id":28,"fonte":"foglio"},"geometry":{"type":"Point","coordinates":[8.591396,46.092992]}}
+]
+}
